@@ -258,9 +258,17 @@ func (c *TSClient) mainOnce(ctx context.Context) error {
 	}()
 
 	if recs, err := conn.Run(ctx, "serverinfo"); err == nil && len(recs) > 0 {
+		name := recs[0]["virtualserver_name"]
 		c.mu.Lock()
-		c.serverName = recs[0]["virtualserver_name"]
+		c.serverName = name
 		c.mu.Unlock()
+		// Der Space der Bridge heißt nach dem Login: den Servernamen statt user@adresse zeigen.
+		if name != "" && c.UserLogin.RemoteName != name {
+			c.UserLogin.RemoteName = name
+			if err := c.UserLogin.Save(ctx); err != nil {
+				c.log.Warn().Err(err).Msg("Servername am Login nicht gespeichert")
+			}
+		}
 	}
 	for _, reg := range [][]string{
 		{"event", "textserver"},
