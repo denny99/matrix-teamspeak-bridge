@@ -12,13 +12,13 @@ import (
 
 func TestEscapeRoundTrip(t *testing.T) {
 	cases := map[string]string{
-		"hallo welt":         `hallo\swelt`,
-		`a|b`:                `a\pb`,
-		`http://x.de/a b`:    `http:\/\/x.de\/a\sb`,
-		`C:\pfad`:            `C:\\pfad`,
+		"hallo welt":        `hallo\swelt`,
+		`a|b`:               `a\pb`,
+		`http://x.de/a b`:   `http:\/\/x.de\/a\sb`,
+		`C:\pfad`:           `C:\\pfad`,
 		"zeile1\nzeile2\tx": `zeile1\nzeile2\tx`,
 		"äöü ß 😀":           `äöü\sß\s😀`,
-		"":                   "",
+		"":                  "",
 	}
 	for in, want := range cases {
 		if got := Escape(in); got != want {
