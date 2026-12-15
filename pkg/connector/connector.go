@@ -2,6 +2,8 @@ package connector
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"time"
 
@@ -39,9 +41,11 @@ const (
 const logoMXC id.ContentURIString = "mxc://family-price.de/TlWAbuwWGPoiSenNIWVEhwVb"
 
 // logoAvatar: fertige mxc, nichts hochzuladen. Die ID ändert sich mit der mxc, damit ein neues Logo
-// beim nächsten Resync in alle Räume geht.
+// beim nächsten Resync in alle Räume geht. Der Hash darf nicht leer sein: bridgev2 hält einen leeren
+// Hash für "unverändert", wenn der Raum noch keinen Avatar hat, und sendet dann kein m.room.avatar.
 func logoAvatar() *bridgev2.Avatar {
-	return &bridgev2.Avatar{ID: networkid.AvatarID("logo:" + string(logoMXC)), MXC: logoMXC}
+	hash := sha256.Sum256([]byte(logoMXC))
+	return &bridgev2.Avatar{ID: networkid.AvatarID("logo-" + hex.EncodeToString(hash[:8])), MXC: logoMXC, Hash: hash}
 }
 
 func (tc *TeamSpeakConnector) GetName() bridgev2.BridgeName {

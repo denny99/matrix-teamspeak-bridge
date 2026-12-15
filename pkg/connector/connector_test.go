@@ -181,7 +181,8 @@ func TestRoomAvatars(t *testing.T) {
 	}
 	for _, id := range []networkid.PortalID{portalServer, channelPortalID(2)} {
 		info, err := c.chatInfo(id)
-		if err != nil || info.Avatar == nil || info.Avatar.MXC != logoMXC || info.Avatar.ID == "" {
+		if err != nil || info.Avatar == nil || info.Avatar.MXC != logoMXC || info.Avatar.ID == "" ||
+			info.Avatar.Hash == [32]byte{} {
 			t.Fatalf("%s: %+v %v", id, info, err)
 		}
 	}
