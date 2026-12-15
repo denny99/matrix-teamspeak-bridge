@@ -38,7 +38,7 @@ func (tc *TeamSpeakConnector) GetName() bridgev2.BridgeName {
 	return bridgev2.BridgeName{
 		DisplayName:          "TeamSpeak",
 		NetworkURL:           "https://teamspeak.com",
-		NetworkIcon:          "",
+		NetworkIcon:          "mxc://family-price.de/TlWAbuwWGPoiSenNIWVEhwVb", // TeamSpeak-Logo (assets/networks/teamspeak.png der App, als @teamspeakbot hochgeladen)
 		NetworkID:            "teamspeak",
 		BeeperBridgeType:     "teamspeak",
 		DefaultPort:          29341,
