@@ -34,11 +34,21 @@ const (
 	loginID     = networkid.UserLoginID("query")
 )
 
+// logoMXC: TeamSpeak-Logo (assets/networks/teamspeak.png der App, als @teamspeakbot hochgeladen).
+// Symbol des Space und Avatar der Kanal- und Server-Chat-Räume; Direktchats zeigen die Person.
+const logoMXC id.ContentURIString = "mxc://family-price.de/TlWAbuwWGPoiSenNIWVEhwVb"
+
+// logoAvatar: fertige mxc, nichts hochzuladen. Die ID ändert sich mit der mxc, damit ein neues Logo
+// beim nächsten Resync in alle Räume geht.
+func logoAvatar() *bridgev2.Avatar {
+	return &bridgev2.Avatar{ID: networkid.AvatarID("logo:" + string(logoMXC)), MXC: logoMXC}
+}
+
 func (tc *TeamSpeakConnector) GetName() bridgev2.BridgeName {
 	return bridgev2.BridgeName{
 		DisplayName:          "TeamSpeak",
 		NetworkURL:           "https://teamspeak.com",
-		NetworkIcon:          "mxc://family-price.de/TlWAbuwWGPoiSenNIWVEhwVb", // TeamSpeak-Logo (assets/networks/teamspeak.png der App, als @teamspeakbot hochgeladen)
+		NetworkIcon:          logoMXC,
 		NetworkID:            "teamspeak",
 		BeeperBridgeType:     "teamspeak",
 		DefaultPort:          29341,

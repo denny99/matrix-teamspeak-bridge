@@ -172,3 +172,23 @@ func TestChannelPathAndJoinInfo(t *testing.T) {
 		t.Fatalf("voice_host: %+v", s)
 	}
 }
+
+func TestRoomAvatars(t *testing.T) {
+	c := &TSClient{
+		Main:     &TeamSpeakConnector{},
+		channels: map[int]channelInfo{2: {ID: 2, Name: "Gaming"}},
+		nicks:    map[string]string{},
+	}
+	for _, id := range []networkid.PortalID{portalServer, channelPortalID(2)} {
+		info, err := c.chatInfo(id)
+		if err != nil || info.Avatar == nil || info.Avatar.MXC != logoMXC || info.Avatar.ID == "" {
+			t.Fatalf("%s: %+v %v", id, info, err)
+		}
+	}
+	if dm, err := c.chatInfo(dmPortalID(GhostID("AAAA"))); err != nil || dm.Avatar != nil {
+		t.Fatalf("Direktchat ohne Raum-Avatar: %+v %v", dm, err)
+	}
+	if (&TeamSpeakConnector{}).GetName().NetworkIcon != logoMXC {
+		t.Fatal("NetworkIcon")
+	}
+}

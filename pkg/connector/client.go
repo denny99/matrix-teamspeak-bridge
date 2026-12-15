@@ -651,6 +651,7 @@ func (c *TSClient) chatInfo(id networkid.PortalID) (*bridgev2.ChatInfo, error) {
 		return &bridgev2.ChatInfo{
 			Name:    ptr.Ptr(name),
 			Topic:   ptr.Ptr("Server-Chat von " + name),
+			Avatar:  logoAvatar(),
 			Type:    ptr.Ptr(database.RoomTypeDefault),
 			Members: &bridgev2.ChatMemberList{Members: []bridgev2.ChatMember{me}},
 		}, nil
@@ -666,6 +667,7 @@ func (c *TSClient) chatInfo(id networkid.PortalID) (*bridgev2.ChatInfo, error) {
 		return &bridgev2.ChatInfo{
 			Name:    ptr.Ptr(name),
 			Topic:   ptr.Ptr(ch.Topic),
+			Avatar:  logoAvatar(),
 			Type:    ptr.Ptr(database.RoomTypeDefault),
 			Members: &bridgev2.ChatMemberList{Members: []bridgev2.ChatMember{me}},
 		}, nil
