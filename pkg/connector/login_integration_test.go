@@ -30,18 +30,19 @@ func TestProbeAgainstServer(t *testing.T) {
 	ok := access{Address: addr, User: user, Password: pw, ServerPort: 9987}
 	res, err := probe(ctx, ok, lim)
 	if err != nil || res.fingerprint == "" {
-		t.Fatalf("Probe: %+v %v", res, friendlyLoginError(ok, err))
+		t.Fatalf("Probe: %+v %v (%v)", res, friendlyLoginError(ok, err), err)
 	}
 	t.Logf("Server %q, Schlüssel %s", res.serverName, res.fingerprint)
 
-	bad := ok
-	bad.Password = pw + "x"
-	if _, err := probe(ctx, bad, lim); err == nil || !strings.Contains(friendlyLoginError(bad, err).Error(), "Passwort falsch") {
-		t.Fatalf("falsches Passwort: %v → %v", err, friendlyLoginError(bad, err))
-	}
 	noServer := ok
 	noServer.ServerPort = 1234
 	if _, err := probe(ctx, noServer, lim); err == nil || !strings.Contains(friendlyLoginError(noServer, err).Error(), "gibt es dort nicht") {
 		t.Fatalf("falscher Sprach-Port: %v → %v", err, friendlyLoginError(noServer, err))
 	}
+	bad := ok
+	bad.Password = pw + "x"
+	if _, err := probe(ctx, bad, lim); err == nil || !strings.Contains(friendlyLoginError(bad, err).Error(), "Passwort falsch") {
+		t.Fatalf("falsches Passwort: %v → %v", err, friendlyLoginError(bad, err))
+	}
+	// Danach sperrt TS6 die Absender-IP für ein paar Minuten (reason 11, "you may retry in N seconds").
 }

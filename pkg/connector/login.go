@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/bridgev2/networkid"
@@ -180,7 +181,7 @@ func (ql *queryLogin) Cancel() {}
 func (ql *queryLogin) SubmitUserInput(ctx context.Context, input map[string]string) (*bridgev2.LoginStep, error) {
 	a, err := ql.main.parseLoginInput(input)
 	if err != nil {
-		return nil, err
+		return nil, mautrix.MInvalidParam.WithMessage(err.Error())
 	}
 	probeCtx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
@@ -207,7 +208,7 @@ func (ql *queryLogin) SubmitUserInput(ctx context.Context, input map[string]stri
 		Metadata:   meta,
 	}, &bridgev2.NewLoginParams{DeleteOnConflict: true})
 	if err != nil {
-		return nil, fmt.Errorf("Login speichern fehlgeschlagen: %w", err)
+		return nil, mautrix.MUnknown.WithMessage("Login speichern fehlgeschlagen: %v", err)
 	}
 	go ul.Client.Connect(ul.Log.WithContext(ql.user.Bridge.BackgroundCtx))
 	return &bridgev2.LoginStep{
@@ -347,6 +348,16 @@ func probe(ctx context.Context, a access, limiter *tsquery.Limiter) (probeResult
 	return res, nil
 }
 
+// retryAfter: Sperre des Servers nach Fehlanmeldungen ("ssh: disconnect, reason 11: you may retry in 588 seconds").
+func retryAfter(msg string) int {
+	_, rest, ok := strings.Cut(msg, "retry in ")
+	if !ok {
+		return 0
+	}
+	n, _ := strconv.Atoi(strings.Fields(rest + " ")[0])
+	return n
+}
+
 type useError struct {
 	err error
 	a   access
@@ -355,12 +366,20 @@ type useError struct {
 func (e *useError) Error() string { return "use: " + e.err.Error() }
 func (e *useError) Unwrap() error { return e.err }
 
+// Fehlercodes für die App (Provisioning-API reicht RespError mit Text durch, alles andere wird zu
+// "Internal error"). Der Text ist ein Satz, was zu tun ist, und enthält nie das Passwort.
+var (
+	errWrongLogin    = mautrix.RespError{ErrCode: "M_FORBIDDEN", StatusCode: 403}
+	errConnectFailed = mautrix.RespError{ErrCode: "DE.FAMILY_PRICE.TEAMSPEAK.CONNECT_FAILED", StatusCode: 400}
+)
+
 // friendlyLoginError: ein Satz, was zu tun ist. Enthält nie das Passwort.
-func friendlyLoginError(a access, err error) error {
+func friendlyLoginError(a access, err error) mautrix.RespError {
 	msg := err.Error()
 	var ue *useError
 	var tsErr *tsquery.Error
 	var dnsErr *net.DNSError
+	fail := errConnectFailed.WithMessage
 	switch {
 	case errors.As(err, &ue):
 		what := fmt.Sprintf("mit Sprach-Port %d", a.voicePort())
@@ -368,21 +387,23 @@ func friendlyLoginError(a access, err error) error {
 			what = fmt.Sprintf("mit ID %d", a.ServerID)
 		}
 		if errors.As(err, &tsErr) && tsErr.ID == 2568 {
-			return fmt.Errorf("Angemeldet, aber der Query-Login darf den virtuellen Server %s nicht betreten", what)
+			return errWrongLogin.WithMessage("Angemeldet, aber der Query-Login darf den virtuellen Server %s nicht betreten", what)
 		}
-		return fmt.Errorf("Angemeldet, aber einen virtuellen Server %s gibt es dort nicht. Sprach-Port oder Server-ID prüfen", what)
+		return fail("Angemeldet, aber einen virtuellen Server %s gibt es dort nicht. Sprach-Port oder Server-ID prüfen", what)
 	case errors.As(err, &dnsErr):
-		return fmt.Errorf("Die Server-Adresse %s ist unbekannt", a.host())
+		return fail("Die Server-Adresse %s ist unbekannt", a.host())
 	case strings.Contains(msg, "unable to authenticate"):
-		return fmt.Errorf("Query-Benutzername oder Passwort falsch (gemeint ist der ServerQuery-Login, nicht der TeamSpeak-Nickname)")
+		return errWrongLogin.WithMessage("Query-Benutzername oder Passwort falsch (gemeint ist der ServerQuery-Login, nicht der TeamSpeak-Nickname)")
 	case strings.Contains(msg, "connection refused"):
-		return fmt.Errorf("Unter %s nimmt niemand an. Ist die SSH-Query des Servers an (TS6: TSSERVER_QUERY_SSH_ENABLED=1) und der Port offen?", a.Address)
+		return fail("Unter %s nimmt niemand an. Ist die SSH-Query des Servers an (TS6: TSSERVER_QUERY_SSH_ENABLED=1) und der Port offen?", a.Address)
 	case strings.Contains(msg, "i/o timeout"), strings.Contains(msg, "deadline exceeded"), strings.Contains(msg, "no route to host"):
-		return fmt.Errorf("%s antwortet nicht. Port in der Firewall offen und die SSH-Query an?", a.Address)
+		return fail("%s antwortet nicht. Port in der Firewall offen und die SSH-Query an?", a.Address)
+	case retryAfter(msg) > 0:
+		return fail("Der Server lässt nach Fehlversuchen von hier erst in %d Minuten wieder eine Anmeldung zu. Dann Benutzername und Passwort noch einmal prüfen", (retryAfter(msg)+59)/60)
 	case strings.Contains(msg, "banned"), strings.Contains(msg, "flooding"):
-		return fmt.Errorf("Der Server sperrt Query-Verbindungen von hier gerade (zu viele Versuche). In ein paar Minuten noch einmal, oder die IP der Bridge auf die Query-Allowlist setzen")
-	case strings.Contains(msg, "ssh: handshake failed"), strings.Contains(msg, "ssh:"):
-		return fmt.Errorf("Unter %s läuft keine SSH-Query. Port prüfen (Standard 10022)", a.Address)
+		return fail("Der Server sperrt Query-Verbindungen von hier gerade (zu viele Versuche). In ein paar Minuten noch einmal, oder die IP der Bridge auf die Query-Allowlist setzen")
+	case strings.Contains(msg, "ssh:"):
+		return fail("Unter %s läuft keine SSH-Query. Port prüfen (Standard 10022)", a.Address)
 	}
-	return fmt.Errorf("Verbindung zu %s fehlgeschlagen: %v", a.Address, err)
+	return fail("Verbindung zu %s fehlgeschlagen: %v", a.Address, err)
 }

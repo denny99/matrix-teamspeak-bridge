@@ -282,10 +282,13 @@ func TestFriendlyLoginError(t *testing.T) {
 		"ist unbekannt":   &net.DNSError{Err: "no such host", Name: "ts.example.org", IsNotFound: true},
 	}
 	for want, err := range cases {
-		got := friendlyLoginError(a, err).Error()
-		if !strings.Contains(got, want) || strings.Contains(got, "geheim") {
-			t.Errorf("%v → %q, will %q", err, got, want)
+		re := friendlyLoginError(a, err)
+		if !strings.Contains(re.Err, want) || strings.Contains(re.Err, "geheim") || re.StatusCode < 400 || re.StatusCode >= 500 {
+			t.Errorf("%v → %+v, will %q", err, re, want)
 		}
+	}
+	if friendlyLoginError(a, cases["Passwort falsch"]).ErrCode != "M_FORBIDDEN" {
+		t.Error("falsches Passwort soll M_FORBIDDEN sein")
 	}
 }
 
