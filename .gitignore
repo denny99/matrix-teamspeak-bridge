@@ -1,0 +1,5 @@
+/teamspeak
+*.db
+config.yaml
+registration.yaml
+query-password

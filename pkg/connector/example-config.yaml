@@ -1,0 +1,21 @@
+# SSH-Query des TeamSpeak-Servers (TS3 ab 3.3 und TS6), host:port.
+address: ""
+# Sprach-Port des virtuellen Servers (der Port, den man im TS-Client angibt).
+server_port: 9987
+# Query-Login. Das Passwort steht nur in password_file (eine Zeile, Modus 600), nie hier.
+user: ""
+password_file: /data/query-password
+# SSH-Fingerabdruck des Servers ("SHA256:…"). Leer = beim ersten Verbinden merken und danach prüfen.
+host_key: ""
+# Dieser Matrix-Nutzer bekommt die Verbindung beim Start (ohne "login" im Bot-Chat).
+matrix_user: ""
+# Name der Query-Clients in TeamSpeak. Je Kanal läuft eine eigene Verbindung, die eine Nummer anhängt.
+nickname: Matrix
+# Leer = alle Kanäle außer Spacern. Sonst Kanalnamen oder -IDs.
+channels: []
+# Höchstens so viele Kanal-Verbindungen.
+max_channels: 25
+# Abstand zwischen zwei Query-Befehlen über alle Verbindungen in ms (Flood-Schutz: 10 Befehle in 3 s).
+command_gap_ms: 350
+# Ausgehende Nachrichten mit "Name: " beginnen (die Query schreibt sonst nur unter ihrem Nickname).
+prefix_name: true
