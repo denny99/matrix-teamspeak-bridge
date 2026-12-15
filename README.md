@@ -42,3 +42,11 @@ Build-Ordner `/opt/pi-hole/matrix/teamspeak/` (Kopie dieses Repos ohne `.git`), 
 in `matrix-compose.yml`. Dann auf dem Pi: `docker compose build teamspeak-bridge`, `setup-on-pi.sh`
 (Config, Registration, DB, Appservice), `docker restart synapse`, `docker compose up -d teamspeak-bridge`,
 `set-query-login.sh` (fragt Login und Passwort verdeckt ab).
+
+## Knopf „Sprachkanal betreten“
+
+Je gespiegeltem Kanal (und im Server-Chat) setzt die Bridge den Raum-State `com.deltastone.teamspeak.channel`
+(state_key leer) mit `url` (`ts3server://<host>?port=<port>&channel=<Pfad>&cid=<id>`), `host`, `port`,
+`channel_id`, `channel_path` (Namen vom obersten Kanal, `/` getrennt), `server_name`. Kein Passwort darin.
+Host ist `network.voice_host`, sonst der Host der Query-Adresse. Geschrieben wird nur bei Änderung (Portal-Metadaten).
+Die Messenger-App zeigt dazu einen Knopf, der den TeamSpeak-Client mit dem Link öffnet.

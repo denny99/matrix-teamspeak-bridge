@@ -52,9 +52,10 @@ type TSClient struct {
 }
 
 type channelInfo struct {
-	ID    int
-	Name  string
-	Topic string
+	ID     int
+	Parent int
+	Name   string
+	Topic  string
 }
 
 type channelSession struct {
@@ -320,7 +321,8 @@ func (c *TSClient) syncChannels(ctx context.Context, conn *tsquery.Conn) error {
 		if err != nil {
 			continue
 		}
-		ch := channelInfo{ID: cid, Name: r["channel_name"], Topic: r["channel_topic"]}
+		pid, _ := strconv.Atoi(r["pid"])
+		ch := channelInfo{ID: cid, Parent: pid, Name: r["channel_name"], Topic: r["channel_topic"]}
 		c.channels[cid] = ch
 		if c.Main.Config.wantsChannel(r["cid"], ch.Name) {
 			want = append(want, ch)
@@ -587,7 +589,8 @@ func (c *TSClient) refreshChannel(cidStr string) {
 		return
 	}
 	c.mu.Lock()
-	ch := channelInfo{ID: cid, Name: recs[0]["channel_name"], Topic: recs[0]["channel_topic"]}
+	pid, _ := strconv.Atoi(recs[0]["pid"])
+	ch := channelInfo{ID: cid, Parent: pid, Name: recs[0]["channel_name"], Topic: recs[0]["channel_topic"]}
 	c.channels[cid] = ch
 	_, mirrored := c.sessions[cid]
 	c.mu.Unlock()
@@ -602,7 +605,8 @@ func (c *TSClient) channelCreated(d tsquery.Record) {
 		return
 	}
 	c.mu.Lock()
-	c.channels[cid] = channelInfo{ID: cid, Name: d["channel_name"], Topic: d["channel_topic"]}
+	pid, _ := strconv.Atoi(d["cpid"])
+	c.channels[cid] = channelInfo{ID: cid, Parent: pid, Name: d["channel_name"], Topic: d["channel_topic"]}
 	n := len(c.sessions)
 	c.mu.Unlock()
 	if !c.Main.Config.wantsChannel(d["cid"], d["channel_name"]) || n >= c.Main.Config.MaxChannels {
@@ -630,6 +634,7 @@ func (c *TSClient) queueResync(id networkid.PortalID) {
 		},
 		ChatInfo: info,
 	})
+	c.queueJoinLink(id)
 }
 
 func (c *TSClient) chatInfo(id networkid.PortalID) (*bridgev2.ChatInfo, error) {

@@ -1,5 +1,7 @@
 # SSH-Query des TeamSpeak-Servers (TS3 ab 3.3 und TS6), host:port.
 address: ""
+# Host für den Knopf „Sprachkanal betreten“ (ts3server://…). Leer = Host aus address.
+voice_host: ""
 # Sprach-Port des virtuellen Servers (der Port, den man im TS-Client angibt).
 server_port: 9987
 # Query-Login. Das Passwort steht nur in password_file (eine Zeile, Modus 600), nie hier.

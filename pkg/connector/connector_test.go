@@ -121,3 +121,54 @@ func TestConfigDefaults(t *testing.T) {
 		t.Fatal("ohne user/password soll ready scheitern")
 	}
 }
+
+func TestJoinURL(t *testing.T) {
+	cases := []struct {
+		host, path string
+		port, cid  int
+		want       string
+	}{
+		{"klnmrvn.de", "", 9987, 0, "ts3server://klnmrvn.de?port=9987"},
+		{"klnmrvn.de", "Gaming/Raum 1", 9987, 7, "ts3server://klnmrvn.de?port=9987&channel=Gaming%2FRaum%201&cid=7"},
+		{"ts.x", "Ä & Ö?", 10000, 3, "ts3server://ts.x?port=10000&channel=%C3%84%20%26%20%C3%96%3F&cid=3"},
+		{"2001:db8::1", "", 9987, 0, "ts3server://[2001:db8::1]?port=9987"},
+	}
+	for _, c := range cases {
+		if got := JoinURL(c.host, c.port, c.path, c.cid); got != c.want {
+			t.Errorf("JoinURL(%q,%q) = %q, will %q", c.host, c.path, got, c.want)
+		}
+	}
+}
+
+func TestChannelPathAndJoinInfo(t *testing.T) {
+	c := &TSClient{
+		Main: &TeamSpeakConnector{Config: Config{Address: "klnmrvn.de:10022", ServerPort: 9987}},
+		channels: map[int]channelInfo{
+			1: {ID: 1, Name: "Gaming"},
+			2: {ID: 2, Parent: 1, Name: "Raum a/b"},
+			3: {ID: 3, Parent: 3, Name: "Schleife"}, // kaputte Daten dürfen nicht hängen
+		},
+		serverName: "Marvins TS",
+	}
+	if p := c.channelPathLocked(2); p != "Gaming/Raum a∕b" {
+		t.Fatalf("Pfad = %q", p)
+	}
+	if p := c.channelPathLocked(3); p != "Schleife" {
+		t.Fatalf("Schleife = %q", p)
+	}
+	info := c.joinInfo(channelPortalID(2))
+	if info == nil || info.Host != "klnmrvn.de" || info.ChannelID != 2 || info.ServerName != "Marvins TS" ||
+		info.URL != "ts3server://klnmrvn.de?port=9987&channel=Gaming%2FRaum%20a%E2%88%95b&cid=2" {
+		t.Fatalf("info = %+v", info)
+	}
+	if s := c.joinInfo(portalServer); s == nil || s.URL != "ts3server://klnmrvn.de?port=9987" {
+		t.Fatalf("server = %+v", s)
+	}
+	if c.joinInfo(dmPortalID("ab")) != nil || c.joinInfo(channelPortalID(99)) != nil {
+		t.Fatal("DM und unbekannter Kanal ohne Link")
+	}
+	c.Main.Config.VoiceHost = "voice.example"
+	if s := c.joinInfo(portalServer); s.Host != "voice.example" {
+		t.Fatalf("voice_host: %+v", s)
+	}
+}

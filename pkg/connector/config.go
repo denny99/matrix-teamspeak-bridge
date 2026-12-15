@@ -16,6 +16,8 @@ var ExampleConfig string
 type Config struct {
 	// Address der SSH-Query, host:port (TS3 ab 3.3 und TS6: 10022).
 	Address string `yaml:"address"`
+	// VoiceHost: Host für den Join-Link im Raum (ts3server://…). Leer = Host aus Address.
+	VoiceHost string `yaml:"voice_host"`
 	// ServerPort: Sprach-Port des virtuellen Servers (use port=…), Vorgabe 9987.
 	ServerPort int `yaml:"server_port"`
 	// User und PasswordFile: Query-Login. Das Passwort steht nur in der Datei (Modus 600).
@@ -39,6 +41,7 @@ type Config struct {
 
 func upgradeConfig(helper up.Helper) {
 	helper.Copy(up.Str, "address")
+	helper.Copy(up.Str, "voice_host")
 	helper.Copy(up.Int, "server_port")
 	helper.Copy(up.Str, "user")
 	helper.Copy(up.Str, "password_file")

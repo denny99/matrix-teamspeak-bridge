@@ -105,6 +105,7 @@ func (tc *TeamSpeakConnector) GetBridgeInfoVersion() (info, capabilities int) {
 func (tc *TeamSpeakConnector) GetDBMetaTypes() database.MetaTypes {
 	return database.MetaTypes{
 		UserLogin: func() any { return &UserLoginMetadata{} },
+		Portal:    func() any { return &PortalMetadata{} },
 	}
 }
 
