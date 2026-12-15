@@ -90,19 +90,33 @@ func (c *TSClient) dialSSH(ctx context.Context, notify func(tsquery.Notification
 	if err != nil {
 		return nil, err
 	}
+	addr := cfg.Address
 	hostKey := cfg.HostKey
+	c.mu.Lock()
 	if hostKey == "" {
-		hostKey = c.Meta.HostKey
+		hostKey = c.Meta.HostKeys[addr]
 	}
+	c.mu.Unlock()
 	return tsquery.DialSSH(ctx, tsquery.SSHOptions{
-		Addr:     cfg.Address,
+		Addr:     addr,
 		User:     cfg.User,
 		Password: pw,
 		HostKey:  hostKey,
 		OnHostKey: func(fp string) {
-			if hostKey == "" && c.Meta.HostKey == "" {
-				c.Meta.HostKey = fp
-				c.log.Info().Str("fingerprint", fp).Msg("SSH-Schlüssel des TeamSpeak-Servers gemerkt")
+			if hostKey != "" {
+				return
+			}
+			c.mu.Lock()
+			known := c.Meta.HostKeys[addr] != ""
+			if !known {
+				if c.Meta.HostKeys == nil {
+					c.Meta.HostKeys = map[string]string{}
+				}
+				c.Meta.HostKeys[addr] = fp
+			}
+			c.mu.Unlock()
+			if !known {
+				c.log.Info().Str("address", addr).Str("fingerprint", fp).Msg("SSH-Schlüssel des TeamSpeak-Servers gemerkt")
 				if err := c.UserLogin.Save(context.Background()); err != nil {
 					c.log.Err(err).Msg("SSH-Schlüssel speichern fehlgeschlagen")
 				}

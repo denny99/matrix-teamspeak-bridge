@@ -24,8 +24,9 @@ var _ bridgev2.NetworkConnector = (*TeamSpeakConnector)(nil)
 
 // UserLoginMetadata liegt in der Tabelle user_login. Keine Geheimnisse: das Passwort bleibt in der Datei.
 type UserLoginMetadata struct {
-	// HostKey: beim ersten Verbinden gesehener SSH-Fingerabdruck (wenn network.host_key leer ist).
-	HostKey string `json:"host_key,omitempty"`
+	// HostKeys: je Adresse der beim ersten Verbinden gesehene SSH-Fingerabdruck (wenn network.host_key
+	// leer ist). Je Adresse, damit ein Umzug auf einen anderen Server nicht an der Prüfung scheitert.
+	HostKeys map[string]string `json:"host_keys,omitempty"`
 }
 
 const (

@@ -16,7 +16,7 @@ Spricht mit dem TeamSpeak-Server über die **SSH-Query** (TS3 ab 3.3 und TS6, Po
   steht der Matrix-Name vorn (`Denny: …`). Adressen werden zu `[URL]…[/URL]`, eingehender BBCode zu Text.
 - Nachrichten, die der Inhaber des Query-Logins mit seinem eigenen TS-Client schreibt, kommen als seine
   eigenen an (Double Puppet), wenn der Login mit `queryloginadd … cldbid=<eigene DB-ID>` angelegt wurde.
-- Der SSH-Schlüssel des Servers wird beim ersten Verbinden gemerkt (Login-Metadaten) und danach geprüft;
+- Der SSH-Schlüssel des Servers wird beim ersten Verbinden je Adresse gemerkt (Login-Metadaten) und danach geprüft;
   bei Abweichung hört die Bridge auf. Fester Wert: `network.host_key`.
 
 ## Prüfen
