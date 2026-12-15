@@ -1,11 +1,18 @@
 package connector
 
 import (
+	"errors"
+	"net"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"unicode/utf8"
 
+	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/networkid"
+
+	"teamspeak/pkg/tsquery"
 )
 
 func TestGhostIDRoundTrip(t *testing.T) {
@@ -142,7 +149,8 @@ func TestJoinURL(t *testing.T) {
 
 func TestChannelPathAndJoinInfo(t *testing.T) {
 	c := &TSClient{
-		Main: &TeamSpeakConnector{Config: Config{Address: "klnmrvn.de:10022", ServerPort: 9987}},
+		Main: &TeamSpeakConnector{Config: Config{Nickname: "Matrix"}},
+		Meta: &UserLoginMetadata{Address: "klnmrvn.de:10022", User: "u", Password: "p", ServerPort: 9987},
 		channels: map[int]channelInfo{
 			1: {ID: 1, Name: "Gaming"},
 			2: {ID: 2, Parent: 1, Name: "Raum a/b"},
@@ -167,9 +175,23 @@ func TestChannelPathAndJoinInfo(t *testing.T) {
 	if c.joinInfo(dmPortalID("ab")) != nil || c.joinInfo(channelPortalID(99)) != nil {
 		t.Fatal("DM und unbekannter Kanal ohne Link")
 	}
+	// voice_host gilt nur für den Altlogin aus der Config.
 	c.Main.Config.VoiceHost = "voice.example"
-	if s := c.joinInfo(portalServer); s.Host != "voice.example" {
-		t.Fatalf("voice_host: %+v", s)
+	if s := c.joinInfo(portalServer); s.Host != "klnmrvn.de" {
+		t.Fatalf("voice_host darf Login aus dem Login-Weg nicht ändern: %+v", s)
+	}
+	pw := filepath.Join(t.TempDir(), "pw")
+	if err := os.WriteFile(pw, []byte("geheim\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c.Meta = &UserLoginMetadata{}
+	c.Main.Config = Config{Address: "alt.example:10022", User: "serveradmin", PasswordFile: pw, ServerPort: 9988, VoiceHost: "voice.example"}
+	if s := c.joinInfo(portalServer); s == nil || s.Host != "voice.example" || s.Port != 9988 {
+		t.Fatalf("Altlogin voice_host: %+v", s)
+	}
+	c.voicePort = 9999
+	if s := c.joinInfo(portalServer); s.Port != 9999 {
+		t.Fatalf("Port aus serverinfo: %+v", s)
 	}
 }
 
@@ -191,5 +213,101 @@ func TestRoomAvatars(t *testing.T) {
 	}
 	if (&TeamSpeakConnector{}).GetName().NetworkIcon != logoMXC {
 		t.Fatal("NetworkIcon")
+	}
+}
+
+func TestParseLoginInput(t *testing.T) {
+	tc := &TeamSpeakConnector{Config: Config{Address: "klnmrvn.de:10023", ServerPort: 9987, Nickname: "Matrix"}}
+	base := func() map[string]string {
+		return map[string]string{fieldHost: "ts.example.org", fieldUser: "denny", fieldPassword: " p w "}
+	}
+	a, err := tc.parseLoginInput(base())
+	if err != nil || a.Address != "ts.example.org:10022" || a.Password != " p w " || a.ServerPort != 9987 || a.ServerID != 0 {
+		t.Fatalf("Standard: %+v %v", a, err)
+	}
+	if id := loginIDFor(a); id != "denny@ts.example.org:10022/9987" {
+		t.Fatalf("Login-ID %q", id)
+	}
+	in := base()
+	in[fieldHost] = "TS.Example.org:2222"
+	in[fieldServerID] = "3"
+	in[fieldNickname] = "Brücke"
+	if a, err = tc.parseLoginInput(in); err != nil || a.Address != "TS.Example.org:2222" || a.ServerID != 3 || a.Nickname != "Brücke" ||
+		loginIDFor(a) != "denny@ts.example.org:2222/sid3" || strings.Join(a.useArgs(), "=") != "sid=3" {
+		t.Fatalf("mit Port im Host: %+v %v", a, err)
+	}
+	in = base()
+	in[fieldHost] = ""
+	if a, err = tc.parseLoginInput(in); err != nil || a.Address != "klnmrvn.de:10023" {
+		t.Fatalf("leerer Host nimmt die Config: %+v %v", a, err)
+	}
+	in = base()
+	in[fieldQueryPort] = "-"
+	in[fieldServerPort] = "10000"
+	if a, err = tc.parseLoginInput(in); err != nil || a.Address != "ts.example.org:10022" || strings.Join(a.useArgs(), "=") != "port=10000" {
+		t.Fatalf("Bot-Chat '-' und Sprach-Port: %+v %v", a, err)
+	}
+	in = base()
+	in[fieldHost] = "2001:db8::1"
+	if a, err = tc.parseLoginInput(in); err != nil || a.Address != "[2001:db8::1]:10022" {
+		t.Fatalf("IPv6: %+v %v", a, err)
+	}
+	for name, mod := range map[string]func(map[string]string){
+		"ohne Benutzer": func(m map[string]string) { m[fieldUser] = "" },
+		"ohne Passwort": func(m map[string]string) { m[fieldPassword] = "  " },
+		"Raw-Query":     func(m map[string]string) { m[fieldQueryPort] = "10011" },
+		"Port kaputt":   func(m map[string]string) { m[fieldQueryPort] = "70000" },
+		"sid kaputt":    func(m map[string]string) { m[fieldServerID] = "x" },
+		"Host kaputt":   func(m map[string]string) { m[fieldHost] = "a b" },
+		"Nick zu lang":  func(m map[string]string) { m[fieldNickname] = strings.Repeat("x", 31) },
+		"ohne alles":    func(m map[string]string) { tc.Config.Address = ""; m[fieldHost] = "" },
+	} {
+		m := base()
+		mod(m)
+		if _, err := tc.parseLoginInput(m); err == nil {
+			t.Errorf("%s: Fehler erwartet", name)
+		}
+	}
+}
+
+func TestFriendlyLoginError(t *testing.T) {
+	a := access{Address: "ts.example.org:10022", Password: "geheim", ServerPort: 9987}
+	cases := map[string]error{
+		"Passwort falsch": errors.New("ssh: handshake failed: ssh: unable to authenticate, attempted methods [none password]"),
+		"niemand an":      errors.New("dial tcp 1.2.3.4:10022: connect: connection refused"),
+		"antwortet nicht": errors.New("dial tcp 1.2.3.4:10022: i/o timeout"),
+		"keine SSH-Query": errors.New("ssh: handshake failed: EOF"),
+		"gibt es dort":    &useError{err: &tsquery.Error{ID: 1024, Message: "invalid serverID"}, a: a},
+		"nicht betreten":  &useError{err: &tsquery.Error{ID: 2568, Message: "insufficient client permissions"}, a: a},
+		"ist unbekannt":   &net.DNSError{Err: "no such host", Name: "ts.example.org", IsNotFound: true},
+	}
+	for want, err := range cases {
+		got := friendlyLoginError(a, err).Error()
+		if !strings.Contains(got, want) || strings.Contains(got, "geheim") {
+			t.Errorf("%v → %q, will %q", err, got, want)
+		}
+	}
+}
+
+func TestLoginFieldsAndAccess(t *testing.T) {
+	tc := &TeamSpeakConnector{Config: Config{Address: "klnmrvn.de:10022", ServerPort: 9987, Nickname: "Matrix"}}
+	fields := tc.loginFields()
+	ids := []string{}
+	for _, f := range fields {
+		ids = append(ids, f.ID)
+		if f.ID == fieldPassword && f.Type != bridgev2.LoginInputFieldTypePassword {
+			t.Fatal("Passwortfeld ohne Typ password")
+		}
+	}
+	if strings.Join(ids, ",") != "host,query_port,username,password,server_port,server_id,nickname" {
+		t.Fatalf("Felder: %v", ids)
+	}
+	c := &TSClient{Main: tc, Meta: &UserLoginMetadata{Address: "x:1", User: "u"}}
+	if _, err := c.access(); err == nil {
+		t.Fatal("Login ohne Passwort darf nicht verbinden")
+	}
+	c.Meta.Password = "p"
+	if a, err := c.access(); err != nil || a.Nickname != "Matrix" || c.fromConfig() {
+		t.Fatalf("%+v %v", a, err)
 	}
 }

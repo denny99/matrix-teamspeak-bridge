@@ -2,7 +2,6 @@ package connector
 
 import (
 	"context"
-	"net"
 	"net/url"
 	"strconv"
 	"strings"
@@ -77,25 +76,29 @@ func (c *TSClient) channelPathLocked(cid int) string {
 	return strings.Join(names, "/")
 }
 
-// voiceHost: network.voice_host, sonst der Host der Query-Adresse.
-func (cfg *Config) voiceHost() string {
-	if cfg.VoiceHost != "" {
-		return cfg.VoiceHost
+// voiceHost: beim Altlogin network.voice_host, sonst der Host der Query-Adresse.
+func (c *TSClient) voiceHost(a access) string {
+	if c.fromConfig() && c.Main.Config.VoiceHost != "" {
+		return c.Main.Config.VoiceHost
 	}
-	host, _, err := net.SplitHostPort(cfg.Address)
-	if err != nil {
-		return cfg.Address
-	}
-	return host
+	return a.host()
 }
 
 // joinInfo für einen Raum; nil, wenn es für ihn keinen Link gibt (Direktchats).
 func (c *TSClient) joinInfo(id networkid.PortalID) *JoinInfo {
 	kind, cid, _ := portalKind(id)
-	cfg := &c.Main.Config
+	a, err := c.access()
+	if err != nil {
+		return nil
+	}
+	host := c.voiceHost(a)
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	info := &JoinInfo{Host: cfg.voiceHost(), Port: cfg.ServerPort, ServerName: c.serverName}
+	port := c.voicePort
+	if port == 0 {
+		port = a.voicePort()
+	}
+	info := &JoinInfo{Host: host, Port: port, ServerName: c.serverName}
 	switch kind {
 	case "server":
 	case "channel":

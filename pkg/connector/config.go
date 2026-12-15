@@ -25,8 +25,6 @@ type Config struct {
 	PasswordFile string `yaml:"password_file"`
 	// HostKey: SSH-Fingerabdruck "SHA256:…". Leer = beim ersten Verbinden merken (in der DB).
 	HostKey string `yaml:"host_key"`
-	// MatrixUser bekommt die Verbindung beim Start automatisch (ohne "login").
-	MatrixUser string `yaml:"matrix_user"`
 	// Nickname der Query-Clients; Kanal-Verbindungen hängen eine Nummer an.
 	Nickname string `yaml:"nickname"`
 	// Channels: leer = alle Kanäle (ohne Spacer), sonst Namen oder IDs.
@@ -46,7 +44,6 @@ func upgradeConfig(helper up.Helper) {
 	helper.Copy(up.Str, "user")
 	helper.Copy(up.Str, "password_file")
 	helper.Copy(up.Str, "host_key")
-	helper.Copy(up.Str, "matrix_user")
 	helper.Copy(up.Str, "nickname")
 	helper.Copy(up.List, "channels")
 	helper.Copy(up.Int, "max_channels")

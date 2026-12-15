@@ -12,6 +12,14 @@ Spricht mit dem TeamSpeak-Server über die **SSH-Query** (TS3 ab 3.3 und TS6, Po
   je Kanal eine eigene Verbindung (`network.max_channels`), dazu eine Hauptverbindung für Server-Chat,
   private Nachrichten und Kanal-Änderungen. Alle teilen einen Takt (`command_gap_ms`), bei Fehler 524
   (Flooding) wartet die Bridge und wiederholt.
+- **Anmelden** wie bei anderen Netzen über den Login-Weg `query` (Provisioning-API, z. B. „Netze verbinden“
+  in der App, oder `login` beim Bot): Server (optional mit `:Port`), Query-Port (leer = 10022; 10011 ist
+  die unverschlüsselte Raw-Query und wird abgelehnt), Query-Benutzername, Passwort, optional Sprach-Port
+  (leer = 9987), virtuelle Server-ID (hat Vorrang) und Anzeigename. Die Bridge verbindet zur Probe,
+  wählt den virtuellen Server und antwortet bei Fehlern mit einem Satz, was zu tun ist. Jede Anmeldung
+  ist ein eigener Login (ID `<user>@<host>:<port>/<sprachport>` bzw. `/sid<n>`, gleiche Daten melden neu
+  an), die Zugangsdaten stehen nur in den Login-Metadaten der Bridge-DB. Kein stilles Anmelden beim Start;
+  ein alter Login `query` aus der Config (`user`, `password_file`) verbindet weiter wie bisher.
 - Ausgehend schreibt die Query unter ihrem Nickname (`network.nickname`, je Kanal mit Nummer), deshalb
   steht der Matrix-Name vorn (`Denny: …`). Adressen werden zu `[URL]…[/URL]`, eingehender BBCode zu Text.
 - Nachrichten, die der Inhaber des Query-Logins mit seinem eigenen TS-Client schreibt, kommen als seine
@@ -41,7 +49,8 @@ Gegen einen echten Server (lokal: TS6 in Docker, siehe Kopf von `pkg/tsquery/int
 Build-Ordner `/opt/pi-hole/matrix/teamspeak/` (Kopie dieses Repos ohne `.git`), Dienst `teamspeak-bridge`
 in `matrix-compose.yml`. Dann auf dem Pi: `docker compose build teamspeak-bridge`, `setup-on-pi.sh`
 (Config, Registration, DB, Appservice), `docker restart synapse`, `docker compose up -d teamspeak-bridge`,
-`set-query-login.sh` (fragt Login und Passwort verdeckt ab).
+dann in der App bzw. beim Bot anmelden. `set-query-login.sh` (fragt Login und Passwort verdeckt ab) gilt nur
+noch für den alten Login `query` aus der Config.
 
 ## Knopf „Sprachkanal betreten“
 

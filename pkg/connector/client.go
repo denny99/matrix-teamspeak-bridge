@@ -41,6 +41,7 @@ type TSClient struct {
 	main       *tsquery.Conn
 	serverID   string
 	serverName string
+	voicePort  int             // virtualserver_port aus serverinfo (für den Join-Link)
 	ownUID     string          // UID des Query-Logins (bei einem selbst angelegten Login die eigene)
 	ownClients map[string]bool // Client-IDs der eigenen Query-Verbindungen (Echo filtern)
 	channels   map[int]channelInfo
@@ -86,13 +87,12 @@ func newTSClient(tc *TeamSpeakConnector, login *bridgev2.UserLogin, meta *UserLo
 }
 
 func (c *TSClient) dialSSH(ctx context.Context, notify func(tsquery.Notification)) (*tsquery.Conn, error) {
-	cfg := &c.Main.Config
-	pw, err := cfg.password()
+	a, err := c.access()
 	if err != nil {
 		return nil, err
 	}
-	addr := cfg.Address
-	hostKey := cfg.HostKey
+	addr := a.Address
+	hostKey := a.HostKey
 	c.mu.Lock()
 	if hostKey == "" {
 		hostKey = c.Meta.HostKeys[addr]
@@ -100,8 +100,8 @@ func (c *TSClient) dialSSH(ctx context.Context, notify func(tsquery.Notification
 	c.mu.Unlock()
 	return tsquery.DialSSH(ctx, tsquery.SSHOptions{
 		Addr:     addr,
-		User:     cfg.User,
-		Password: pw,
+		User:     a.User,
+		Password: a.Password,
 		HostKey:  hostKey,
 		OnHostKey: func(fp string) {
 			if hostKey != "" {
@@ -128,7 +128,7 @@ func (c *TSClient) dialSSH(ctx context.Context, notify func(tsquery.Notification
 
 // Connect startet die Hauptverbindung im Hintergrund (mit Wiederholung).
 func (c *TSClient) Connect(ctx context.Context) {
-	if err := c.Main.Config.ready(); err != nil {
+	if _, err := c.access(); err != nil {
 		c.UserLogin.BridgeState.Send(status.BridgeState{
 			StateEvent: status.StateBadCredentials,
 			Error:      "teamspeak-not-configured",
@@ -156,7 +156,10 @@ func (c *TSClient) Disconnect() {
 	c.stopMu.Unlock()
 }
 
-func (c *TSClient) IsLoggedIn() bool { return c.Main.Config.ready() == nil }
+func (c *TSClient) IsLoggedIn() bool {
+	_, err := c.access()
+	return err == nil
+}
 
 func (c *TSClient) LogoutRemote(ctx context.Context) { c.Disconnect() }
 
@@ -212,9 +215,17 @@ func (c *TSClient) runMain(ctx context.Context) {
 }
 
 // setup: virtuellen Server wählen, Nickname setzen (bei Kollision mit Nummer), whoami.
-func (c *TSClient) setup(ctx context.Context, conn *tsquery.Conn, nick string) (tsquery.Record, error) {
-	if _, err := conn.Run(ctx, "use", "port", strconv.Itoa(c.Main.Config.ServerPort)); err != nil {
-		return nil, fmt.Errorf("use port=%d: %w", c.Main.Config.ServerPort, err)
+func (c *TSClient) setup(ctx context.Context, conn *tsquery.Conn) (tsquery.Record, error) {
+	a, err := c.access()
+	if err != nil {
+		return nil, err
+	}
+	nick := a.Nickname
+	if nick == "" {
+		nick = "Matrix"
+	}
+	if _, err := conn.Run(ctx, "use", a.useArgs()...); err != nil {
+		return nil, fmt.Errorf("use %s: %w", strings.Join(a.useArgs(), "="), err)
 	}
 	for i := 0; i < 5; i++ {
 		name := nick
@@ -242,7 +253,7 @@ func (c *TSClient) mainOnce(ctx context.Context) error {
 		return err
 	}
 	defer conn.Close()
-	who, err := c.setup(ctx, conn, c.Main.Config.Nickname)
+	who, err := c.setup(ctx, conn)
 	if err != nil {
 		return err
 	}
@@ -260,8 +271,12 @@ func (c *TSClient) mainOnce(ctx context.Context) error {
 
 	if recs, err := conn.Run(ctx, "serverinfo"); err == nil && len(recs) > 0 {
 		name := recs[0]["virtualserver_name"]
+		vport, _ := strconv.Atoi(recs[0]["virtualserver_port"])
 		c.mu.Lock()
 		c.serverName = name
+		if vport > 0 {
+			c.voicePort = vport
+		}
 		c.mu.Unlock()
 		// Der Space der Bridge heißt nach dem Login: den Servernamen statt user@adresse zeigen.
 		if name != "" && c.UserLogin.RemoteName != name {
@@ -391,7 +406,7 @@ func (c *TSClient) sessionOnce(ctx context.Context, s *channelSession) error {
 	c.mu.Lock()
 	name := c.channels[s.cid].Name
 	c.mu.Unlock()
-	who, err := c.setup(ctx, conn, c.Main.Config.Nickname)
+	who, err := c.setup(ctx, conn)
 	if err != nil {
 		return err
 	}

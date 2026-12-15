@@ -61,7 +61,6 @@ cfg["double_puppet"]["allow_discovery"] = False
 n = cfg["network"]
 n["address"] = sys.argv[2]
 n["password_file"] = "/data/query-password"
-n["matrix_user"] = sys.argv[3]
 (w / "config.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True))
 print("  ok (TeamSpeak %s für %s)" % (sys.argv[2], sys.argv[3]))
 PY

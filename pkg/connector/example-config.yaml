@@ -1,16 +1,19 @@
+# Anmelden geht über den Login-Weg (Provisioning-API der App oder "login" beim Bot): Server, Query-Port,
+# Query-Login und Passwort je Login, gespeichert in der Bridge-DB. Die Werte hier sind dafür nur
+# Vorbelegung (address, server_port, nickname) und gelten ganz nur für einen alten Login mit der ID
+# "query" aus der Zeit vor dem Login-Weg (dann mit user und password_file).
+#
 # SSH-Query des TeamSpeak-Servers (TS3 ab 3.3 und TS6), host:port.
 address: ""
-# Host für den Knopf „Sprachkanal betreten“ (ts3server://…). Leer = Host aus address.
+# Host für den Knopf „Sprachkanal betreten“ (ts3server://…), nur für den alten Login. Leer = Host aus address.
 voice_host: ""
 # Sprach-Port des virtuellen Servers (der Port, den man im TS-Client angibt).
 server_port: 9987
-# Query-Login. Das Passwort steht nur in password_file (eine Zeile, Modus 600), nie hier.
+# Nur alter Login: Query-Login, das Passwort steht nur in password_file (eine Zeile, Modus 600), nie hier.
 user: ""
 password_file: /data/query-password
 # SSH-Fingerabdruck des Servers ("SHA256:…"). Leer = beim ersten Verbinden merken und danach prüfen.
 host_key: ""
-# Dieser Matrix-Nutzer bekommt die Verbindung beim Start (ohne "login" im Bot-Chat).
-matrix_user: ""
 # Name der Query-Clients in TeamSpeak. Je Kanal läuft eine eigene Verbindung, die eine Nummer anhängt.
 nickname: Matrix
 # Leer = alle Kanäle außer Spacern. Sonst Kanalnamen oder -IDs.
